@@ -241,6 +241,22 @@ class CallLanguageSettings extends StatelessWidget {
               value: call.voiceTranslation,
               onChanged: (v) => call.update(voiceTranslation: v),
             ),
+            if (call.voiceTranslation)
+              Padding(
+                padding: const EdgeInsets.only(left: 40, bottom: 8),
+                child: Row(children: [
+                  Expanded(child: Text('Your translated voice', style: TextStyle(color: context.colors.muted, fontSize: 13))),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'female', label: Text('Female')),
+                      ButtonSegment(value: 'male', label: Text('Male')),
+                    ],
+                    selected: {call.voiceGender},
+                    onSelectionChanged: (s) => call.update(voiceGender: s.first),
+                  ),
+                ]),
+              ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.closed_caption_outlined),

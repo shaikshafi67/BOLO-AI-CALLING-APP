@@ -1,4 +1,4 @@
-import { RecognitionStream, TranslationEngine } from './engine';
+import { RecognitionStream, TranslationEngine, VoiceGender } from './engine';
 
 /// Who is talking, as the signaling server knows them.
 export interface Speaker {
@@ -7,6 +7,8 @@ export interface Speaker {
   name: string;
   language: string;
   roomCode: string;
+  /// "My translated voice" (call settings).
+  voice?: VoiceGender;
 }
 
 /// One finished, translated sentence (stored as text only, never audio).
@@ -189,7 +191,7 @@ export class LivePipeline {
     let voiceMs: number | null = null;
     if (!sameLanguage) {
       try {
-        const audio = await this.engine.synthesize(translated, listenerLanguage);
+        const audio = await this.engine.synthesize(translated, listenerLanguage, { gender: speaker.voice, seed: speaker.uid });
         this.out.toOthers(speaker.socketId, speaker.roomCode, 'translation:audio', { id, audio, mime: 'audio/mpeg' });
         voiceMs = this.now() - started;
       } catch (error) {

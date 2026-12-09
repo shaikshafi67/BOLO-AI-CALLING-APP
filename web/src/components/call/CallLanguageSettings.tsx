@@ -1,7 +1,7 @@
 import { ArrowLeftRight, AudioLines, Captions, ScanSearch } from 'lucide-react';
 import { LanguageSelect } from '../translation/LanguageBits';
 import { Toggle } from '../ui/FormControls';
-import { ComingSoonTag } from '../ui/Misc';
+import { ComingSoonTag, Segmented } from '../ui/Misc';
 import { useCallSettings } from '../../context/CallSettingsContext';
 
 /** Shared translation preferences block used by Start Call, Join Call and Settings. */
@@ -38,6 +38,23 @@ export function CallLanguageSettings({ showToggles = true }: { showToggles?: boo
             checked={settings.voiceTranslation}
             onChange={(v) => update({ voiceTranslation: v })}
           />
+          {settings.voiceTranslation && (
+            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div>
+                <p className="text-sm font-medium text-fg">Your translated voice</p>
+                <p className="text-xs text-muted">The natural voice the other person hears for your words</p>
+              </div>
+              <Segmented
+                ariaLabel="Your translated voice"
+                value={settings.voiceGender}
+                onChange={(v) => update({ voiceGender: v })}
+                options={[
+                  { value: 'female', label: 'Female' },
+                  { value: 'male', label: 'Male' },
+                ]}
+              />
+            </div>
+          )}
           <Toggle
             icon={<Captions className="size-4" />}
             label="Live Captions"

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { LanguageCode } from '../types';
+import type { LanguageCode, VoiceGender } from '../types';
 import { deviceSession } from '../services/deviceSession';
 import { CallSession } from '../services/callSession';
 
@@ -14,7 +14,7 @@ export interface IncomingCall {
 interface IncomingCallContextValue {
   incoming: IncomingCall | null;
   /** Joins the caller's room. Throws CallError if that fails. */
-  accept: (language: LanguageCode, translateTo?: LanguageCode) => Promise<string>;
+  accept: (language: LanguageCode, translateTo?: LanguageCode, voice?: VoiceGender) => Promise<string>;
   decline: () => void;
 }
 
@@ -50,11 +50,11 @@ export function IncomingCallProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const accept = useCallback(
-    async (language: LanguageCode, translateTo?: LanguageCode) => {
+    async (language: LanguageCode, translateTo?: LanguageCode, voice?: VoiceGender) => {
       const call = incoming;
       if (!call) throw new Error('No incoming call');
       try {
-        await CallSession.join(call.roomCode, language, translateTo);
+        await CallSession.join(call.roomCode, language, translateTo, voice);
       } finally {
         setIncoming(null);
       }

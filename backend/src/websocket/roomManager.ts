@@ -9,6 +9,8 @@ export interface Participant {
   /// The language this person wants their speech translated into ("Translate
   /// my speech to"); when unset, the listener's own language is used.
   translateTo?: string;
+  /// "My translated voice": female or male.
+  voice?: 'female' | 'male';
 }
 
 export type JoinError = 'not_found' | 'full' | 'already_in_room';

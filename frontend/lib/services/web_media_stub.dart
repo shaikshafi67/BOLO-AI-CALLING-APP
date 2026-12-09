@@ -65,33 +65,22 @@ class MicStreamer {
   }
 }
 
-Future<void> _translationQueue = Future.value();
-
-/// Plays one translated sentence (MP3), one after another, turning the other
-/// person's original voice down while it plays.
-Future<void> playTranslation(RTCVideoRenderer remote, Uint8List mp3) {
-  if (!_android) return Future.value();
-  final next = _translationQueue.then((_) => _play(remote, mp3));
-  _translationQueue = next.catchError((Object _) {});
-  return next;
+/// The other person's own voice volume (0–1), e.g. quiet under a translation.
+Future<void> setOriginalVoiceVolume(RTCVideoRenderer remote, double volume) async {
+  if (!_android) return;
+  for (final t in remote.srcObject?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+    try {
+      await Helper.setVolume(volume, t);
+    } catch (_) {}
+  }
 }
 
-Future<void> _play(RTCVideoRenderer remote, Uint8List mp3) async {
-  final original = remote.srcObject?.getAudioTracks() ?? const <MediaStreamTrack>[];
-  Future<void> setVolume(double v) async {
-    for (final t in original) {
-      try {
-        await Helper.setVolume(v, t);
-      } catch (_) {}
-    }
-  }
-
-  await setVolume(0.2);
+/// Plays one translated sentence (MP3) and returns when it has finished.
+Future<void> playTranslation(RTCVideoRenderer remote, Uint8List mp3) async {
+  if (!_android) return;
   try {
     await _audio.invokeMethod<void>('playMp3', {'bytes': mp3}).timeout(const Duration(seconds: 30));
   } catch (e) {
     debugPrint('[call] translated voice did not play: $e');
-  } finally {
-    await setVolume(1);
   }
 }

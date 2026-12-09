@@ -29,7 +29,7 @@ const fakeTranslation: TranslationEngine = {
     end: () => undefined,
   }),
   translate: async (text, _from, to) => `[${to}] ${text}`,
-  synthesize: async (text) => Buffer.from(`mp3:${text}`),
+  synthesize: async (text, _language, voice) => Buffer.from(`mp3:${text}${voice?.gender ? `|${voice.gender}` : ''}`),
 };
 
 // Stand-in for the database: remembers what the server recorded.
@@ -226,6 +226,15 @@ describe('live translation', () => {
     expect(Buffer.from(audio.audio).toString()).toBe('mp3:[te] namaste');
     await new Promise((r) => setTimeout(r, 50));
     expect(voiceToSpeaker).toBe(false);
+  });
+
+  test("the translated voice uses the speaker's chosen voice type", async () => {
+    const [a, b] = await Promise.all([client('valid:u1:A'), client('valid:u2:B')]);
+    const { roomCode } = await emit(a, 'room:create', { language: 'hi', translateTo: 'te', voice: 'male' });
+    await emit(b, 'room:join', { roomCode, language: 'te', voice: 'robot' });
+    const voice = next(b, 'translation:audio');
+    a.emit('audio', Buffer.from('final:namaste'));
+    expect(Buffer.from((await voice).audio).toString()).toBe('mp3:[te] namaste|male');
   });
 
   test("the speaker's 'Translate my speech to' choice wins over the listener's language", async () => {

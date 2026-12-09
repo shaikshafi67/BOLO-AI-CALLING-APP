@@ -178,20 +178,16 @@ class MicStreamer {
   }
 }
 
-Future<void> _translationQueue = Future.value();
-
-/// Plays one translated sentence (MP3), one after another, turning the other
-/// person's original voice down while it plays.
-Future<void> playTranslation(RTCVideoRenderer remote, Uint8List mp3) {
-  final next = _translationQueue.then((_) => _play(remote, mp3));
-  _translationQueue = next.catchError((Object _) {});
-  return next;
+/// The other person's own voice volume (0–1), e.g. quiet under a translation.
+Future<void> setOriginalVoiceVolume(RTCVideoRenderer remote, double volume) async {
+  final original = web.document.getElementById('audio_RTCVideoRenderer-${remote.textureId}') as web.HTMLAudioElement?;
+  original?.volume = volume;
 }
 
-Future<void> _play(RTCVideoRenderer remote, Uint8List mp3) async {
+/// Plays one translated sentence (MP3) and returns when it has finished.
+Future<void> playTranslation(RTCVideoRenderer remote, Uint8List mp3) async {
   final url = web.URL.createObjectURL(web.Blob([mp3.toJS].toJS, web.BlobPropertyBag(type: 'audio/mpeg')));
   final voice = web.HTMLAudioElement()..src = url;
-  final original = web.document.getElementById('audio_RTCVideoRenderer-${remote.textureId}') as web.HTMLAudioElement?;
   final done = Completer<void>();
   voice.onended = ((web.Event _) {
     if (!done.isCompleted) done.complete();
@@ -199,14 +195,12 @@ Future<void> _play(RTCVideoRenderer remote, Uint8List mp3) async {
   voice.onerror = ((web.Event _) {
     if (!done.isCompleted) done.complete();
   }).toJS;
-  original?.volume = 0.2;
   try {
     await voice.play().toDart;
     await done.future.timeout(const Duration(seconds: 30));
   } catch (e) {
     debugPrint('[call] translated voice did not play: $e');
   } finally {
-    original?.volume = 1;
     web.URL.revokeObjectURL(url);
   }
 }

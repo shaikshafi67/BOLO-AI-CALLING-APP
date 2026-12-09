@@ -7,6 +7,7 @@ export const defaultCallSettings: CallSettings = {
   myLanguage: 'hi',
   targetLanguage: 'en',
   voiceTranslation: true,
+  voiceGender: 'female',
   liveCaptions: true,
   autoDetectLanguage: false,
   micEnabled: true,

@@ -14,6 +14,18 @@ export interface RecognitionStream {
   end(): void;
 }
 
+/// Which voice speaks a person's translated words.
+export interface VoiceChoice {
+  /// "My translated voice" (call settings); unset picks either.
+  gender?: VoiceGender;
+  /// Keeps the same voice for the same person (their uid).
+  seed: string;
+}
+
+export type VoiceGender = 'female' | 'male';
+
+export const isVoiceGender = (v: unknown): v is VoiceGender => v === 'female' || v === 'male';
+
 export interface TranslationEngine {
   /// Whether the services are configured (credentials present).
   available(): boolean;
@@ -23,8 +35,8 @@ export interface TranslationEngine {
     onError: (error: Error) => void,
   ): RecognitionStream;
   translate(text: string, from: string, to: string): Promise<string>;
-  /// Spoken audio for [text] as MP3.
-  synthesize(text: string, language: string): Promise<Buffer>;
+  /// Spoken audio for [text] as MP3, in a voice that suits the speaker.
+  synthesize(text: string, language: string, voice?: VoiceChoice): Promise<Buffer>;
 }
 
 /// BoloAI language codes → Google locale codes (Indian English and Indian languages).

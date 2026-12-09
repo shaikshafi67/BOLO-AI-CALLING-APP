@@ -3,7 +3,21 @@ import path from 'path';
 import { SpeechClient } from '@google-cloud/speech';
 import { v2 as translateV2 } from '@google-cloud/translate';
 import { TextToSpeechClient } from '@google-cloud/text-to-speech';
-import { localeFor, RecognitionStream, TranslationEngine } from './engine';
+import { localeFor, RecognitionStream, TranslationEngine, VoiceChoice } from './engine';
+
+/// Google's most natural voices (Chirp 3 HD), available for en/hi/te/ta-IN.
+const NATURAL_VOICES = {
+  female: ['Kore', 'Aoede', 'Leda', 'Zephyr'],
+  male: ['Charon', 'Puck', 'Fenrir', 'Orus'],
+};
+
+/// The same person always gets the same voice: a stable pick from their uid.
+export function naturalVoiceName(locale: string, voice: VoiceChoice): string {
+  let hash = 0;
+  for (const ch of voice.seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const names = voice.gender ? NATURAL_VOICES[voice.gender] : [...NATURAL_VOICES.female, ...NATURAL_VOICES.male];
+  return `${locale}-Chirp3-HD-${names[hash % names.length]}`;
+}
 
 /// Google Cloud Speech-to-Text (streaming), Translation (basic) and
 /// Text-to-Speech, authenticated with the service-account key named by
@@ -71,12 +85,23 @@ export class GoogleTranslationEngine implements TranslationEngine {
     return translated;
   }
 
-  async synthesize(text: string, language: string): Promise<Buffer> {
-    const [response] = await this.clients().tts.synthesizeSpeech({
-      input: { text },
-      voice: { languageCode: localeFor(language) },
-      audioConfig: { audioEncoding: 'MP3' },
-    });
-    return Buffer.from(response.audioContent as Uint8Array);
+  async synthesize(text: string, language: string, voice?: VoiceChoice): Promise<Buffer> {
+    const locale = localeFor(language);
+    const speak = async (name?: string) => {
+      const [response] = await this.clients().tts.synthesizeSpeech({
+        input: { text },
+        voice: name ? { languageCode: locale, name } : { languageCode: locale },
+        audioConfig: { audioEncoding: 'MP3' },
+      });
+      return Buffer.from(response.audioContent as Uint8Array);
+    };
+    if (!voice) return speak();
+    try {
+      return await speak(naturalVoiceName(locale, voice));
+    } catch (err) {
+      // A natural voice can be unavailable for a language: the standard one still works.
+      console.warn('[translation] natural voice failed, using the standard one:', (err as Error).message);
+      return speak();
+    }
   }
 }

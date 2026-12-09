@@ -34,7 +34,7 @@ import { useCallTimer } from '../hooks/useCallTimer';
 import { useCallSession } from '../hooks/useCallSession';
 import { CallSession, type ChatMessage } from '../services/callSession';
 import { getLanguage } from '../data/languages';
-import type { LanguageCode } from '../types';
+import type { LanguageCode, VoiceGender } from '../types';
 import { ROOM_CODE_PATTERN, cn } from '../utils/format';
 
 interface CallSummary {
@@ -45,10 +45,10 @@ interface CallSummary {
 
 /** Joins [roomCode] once, even when React runs the effect twice (StrictMode). */
 let pendingJoin: { roomCode: string; promise: Promise<CallSession> } | null = null;
-function joinOnce(roomCode: string, language: LanguageCode, translateTo: LanguageCode): Promise<CallSession> {
+function joinOnce(roomCode: string, language: LanguageCode, translateTo: LanguageCode, voice: VoiceGender): Promise<CallSession> {
   if (CallSession.active?.roomCode === roomCode) return Promise.resolve(CallSession.active);
   if (pendingJoin?.roomCode !== roomCode) {
-    const promise = CallSession.join(roomCode, language, translateTo).finally(() => {
+    const promise = CallSession.join(roomCode, language, translateTo, voice).finally(() => {
       if (pendingJoin?.promise === promise) pendingJoin = null;
     });
     pendingJoin = { roomCode, promise };
@@ -93,13 +93,13 @@ function CallRoom({ roomCode, onEnd }: { roomCode: string; onEnd: (s: CallSummar
   useEffect(() => {
     if (session) return;
     let cancelled = false;
-    joinOnce(roomCode, settings.myLanguage, settings.targetLanguage)
+    joinOnce(roomCode, settings.myLanguage, settings.targetLanguage, settings.voiceGender)
       .then((s) => !cancelled && setSession(s))
       .catch((e: Error) => !cancelled && setError(e.message));
     return () => {
       cancelled = true;
     };
-  }, [session, roomCode, settings.myLanguage, settings.targetLanguage]);
+  }, [session, roomCode, settings.myLanguage, settings.targetLanguage, settings.voiceGender]);
 
   // Leaving the page hangs up (after a moment, so StrictMode's remount doesn't).
   useEffect(() => {

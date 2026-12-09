@@ -155,11 +155,15 @@ class CallService {
   /// The speech is translated into "Translate my speech to" (Settings), or the
   /// listener's own language when that isn't set.
   static Future<CallSession> start({required String language}) =>
-      _open('room:create', {'language': language, 'translateTo': AppState.instance.call.targetLanguage});
+      _open('room:create', {'language': language, ..._translationPrefs()});
 
   /// Joins the room [roomCode] that someone else created.
   static Future<CallSession> join(String roomCode, {required String language}) =>
-      _open('room:join', {'roomCode': roomCode, 'language': language, 'translateTo': AppState.instance.call.targetLanguage});
+      _open('room:join', {'roomCode': roomCode, 'language': language, ..._translationPrefs()});
+
+  /// "Translate my speech to" and "My translated voice" (Settings).
+  static Map<String, String> _translationPrefs() =>
+      {'translateTo': AppState.instance.call.targetLanguage, 'voice': AppState.instance.call.voiceGender};
 
   static Future<CallSession> _open(String event, Map<String, dynamic> payload) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -592,12 +596,48 @@ class CallSession extends ChangeNotifier {
       List b => Uint8List.fromList(b.cast<int>()),
       _ => null,
     };
-    if (bytes != null && bytes.isNotEmpty) unawaited(playTranslation(remoteRenderer, bytes));
+    if (bytes == null || bytes.isEmpty) return;
+    _heardTranslation = true;
+    _voiceQueue.add(bytes);
+    // Falling behind (they talk faster than the voice): skip the oldest waiting
+    // sentence; its caption is still on screen.
+    while (_voiceQueue.length > _maxWaitingSentences) {
+      _voiceQueue.removeAt(0);
+    }
+    if (!_speaking) unawaited(_speakQueue());
+  }
+
+  /// Translated sentences waiting to be spoken, oldest first.
+  final _voiceQueue = <Uint8List>[];
+  bool _speaking = false;
+
+  /// A translated voice has arrived: their own voice now stays in the background.
+  bool _heardTranslation = false;
+  static const _maxWaitingSentences = 2;
+  static const _originalVoiceUnderTranslation = 0.15;
+
+  Future<void> _speakQueue() async {
+    _speaking = true;
+    await _applyOriginalVolume();
+    while (!_closed && _voiceQueue.isNotEmpty) {
+      await playTranslation(remoteRenderer, _voiceQueue.removeAt(0));
+    }
+    _speaking = false;
+    if (!_closed) await _applyOriginalVolume();
+  }
+
+  /// Their original voice, interpreter-style: normal until translated speech
+  /// arrives, then quiet underneath it, and silent while a translation plays.
+  Future<void> _applyOriginalVolume() {
+    final translating = _heardTranslation && _translationEnabled && AppState.instance.call.voiceTranslation;
+    return setOriginalVoiceVolume(remoteRenderer, _speaking ? 0 : (translating ? _originalVoiceUnderTranslation : 1));
   }
 
   /// Pause or resume translation (the call itself is unaffected).
   void setTranslationEnabled(bool on) {
     _translationEnabled = on;
+    if (!on) _voiceQueue.clear();
+    unawaited(_applyOriginalVolume());
     notifyListeners();
   }
 
@@ -691,7 +731,7 @@ class CallSession extends ChangeNotifier {
     final reply = await CallService._request(_socket, 'room:join', {
       'roomCode': roomCode,
       'language': language,
-      'translateTo': AppState.instance.call.targetLanguage,
+      ...CallService._translationPrefs(),
     }).catchError((Object _) => <String, dynamic>{'ok': false, 'error': 'unreachable'});
     if (_closed) return;
     if (reply['ok'] != true) {
@@ -765,6 +805,7 @@ class CallSession extends ChangeNotifier {
       }
       remoteRenderer.srcObject = _remoteStream;
       _applySpeaker();
+      if (track.kind == 'audio') unawaited(_applyOriginalVolume());
       if (track.kind == 'audio') await _playRemoteAudio();
       notifyListeners();
     };

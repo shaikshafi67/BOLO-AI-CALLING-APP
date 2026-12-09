@@ -51,6 +51,9 @@ class CallSettingsController extends ChangeNotifier {
   String myLanguage = 'hi';
   String targetLanguage = 'en';
   bool voiceTranslation = true;
+
+  /// The voice that speaks your translated words: 'female' or 'male'.
+  String voiceGender = 'female';
   bool liveCaptions = true;
   bool autoDetect = false;
   bool micOn = true;
@@ -61,6 +64,7 @@ class CallSettingsController extends ChangeNotifier {
     myLanguage = p.getString('boloai.myLanguage') ?? myLanguage;
     targetLanguage = p.getString('boloai.targetLanguage') ?? targetLanguage;
     voiceTranslation = p.getBool('boloai.voiceTranslation') ?? voiceTranslation;
+    voiceGender = p.getString('boloai.voiceGender') ?? voiceGender;
     liveCaptions = p.getBool('boloai.liveCaptions') ?? liveCaptions;
     autoDetect = p.getBool('boloai.autoDetect') ?? autoDetect;
   }
@@ -69,6 +73,7 @@ class CallSettingsController extends ChangeNotifier {
     String? myLanguage,
     String? targetLanguage,
     bool? voiceTranslation,
+    String? voiceGender,
     bool? liveCaptions,
     bool? autoDetect,
     bool? micOn,
@@ -78,6 +83,7 @@ class CallSettingsController extends ChangeNotifier {
     this.myLanguage = myLanguage ?? this.myLanguage;
     this.targetLanguage = targetLanguage ?? this.targetLanguage;
     this.voiceTranslation = voiceTranslation ?? this.voiceTranslation;
+    this.voiceGender = voiceGender ?? this.voiceGender;
     this.liveCaptions = liveCaptions ?? this.liveCaptions;
     this.autoDetect = autoDetect ?? this.autoDetect;
     this.micOn = micOn ?? this.micOn;
@@ -88,6 +94,7 @@ class CallSettingsController extends ChangeNotifier {
     p?.setString('boloai.myLanguage', this.myLanguage);
     p?.setString('boloai.targetLanguage', this.targetLanguage);
     p?.setBool('boloai.voiceTranslation', this.voiceTranslation);
+    p?.setString('boloai.voiceGender', this.voiceGender);
     p?.setBool('boloai.liveCaptions', this.liveCaptions);
     p?.setBool('boloai.autoDetect', this.autoDetect);
     notifyListeners();

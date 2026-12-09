@@ -97,10 +97,14 @@ export interface AppNotification {
   contactId?: string;
 }
 
+export type VoiceGender = 'female' | 'male';
+
 export interface CallSettings {
   myLanguage: LanguageCode;
   targetLanguage: LanguageCode;
   voiceTranslation: boolean;
+  /** The voice that speaks your translated words. */
+  voiceGender: VoiceGender;
   liveCaptions: boolean;
   autoDetectLanguage: boolean;
   micEnabled: boolean;

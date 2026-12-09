@@ -1,5 +1,10 @@
 import { io, type Socket } from 'socket.io-client';
-import type { ConnectionState, LanguageCode, Translation, TranslationStatus } from '../types';
+import type { ConnectionState, LanguageCode, Translation, TranslationStatus, VoiceGender } from '../types';
+
+/** Their own voice while translated speech is on: quiet, still there for tone. */
+const ORIGINAL_VOICE_UNDER_TRANSLATION = 0.15;
+/** Translated sentences kept waiting before the oldest is skipped. */
+const MAX_WAITING_SENTENCES = 2;
 import { auth } from './firebase';
 import { serviceConfig } from './config';
 import { deviceSession } from './deviceSession';
@@ -138,13 +143,13 @@ export class CallSession {
    * Creates a room and waits in it for the other person. [translateTo] is
    * "Translate my speech to"; without it the listener's own language is used.
    */
-  static start(language: LanguageCode, translateTo?: LanguageCode) {
-    return CallSession.open('room:create', { language, translateTo });
+  static start(language: LanguageCode, translateTo?: LanguageCode, voice?: VoiceGender) {
+    return CallSession.open('room:create', { language, translateTo, voice });
   }
 
-  /** Joins someone else's room. */
-  static join(roomCode: string, language: LanguageCode, translateTo?: LanguageCode) {
-    return CallSession.open('room:join', { roomCode, language, translateTo });
+  /** Joins someone else's room. [voice]: "My translated voice", female or male. */
+  static join(roomCode: string, language: LanguageCode, translateTo?: LanguageCode, voice?: VoiceGender) {
+    return CallSession.open('room:join', { roomCode, language, translateTo, voice });
   }
 
   private static async open(event: string, payload: Record<string, unknown>): Promise<CallSession> {
@@ -169,6 +174,7 @@ export class CallSession {
       if (reply.ok !== true) throw new CallError(String(reply.error ?? 'unknown'));
       const session = new CallSession(socket, String(reply.roomCode), payload.language as LanguageCode, (reply.iceServers as RTCIceServer[]) ?? [], stream, auth.currentUser!.uid);
       session.translateTo = payload.translateTo as LanguageCode | undefined;
+      session.voice = payload.voice as VoiceGender | undefined;
       session.cameraProblem = cameraProblem;
       const peers = (reply.peers as Record<string, unknown>[] | undefined) ?? [];
       session.init(peers.length ? peerFrom(peers[0]) : null);
@@ -186,6 +192,8 @@ export class CallSession {
   state: ConnectionState = 'connecting';
   /** "Translate my speech to", when chosen. */
   translateTo: LanguageCode | undefined;
+  /** "My translated voice". */
+  voice: VoiceGender | undefined;
   /** Nobody else is in the room yet. */
   waiting = true;
   peer: CallPeer | null = null;
@@ -397,7 +405,7 @@ export class CallSession {
   /** The call link dropped: the server removed us from the room, so rejoin. */
   private async rejoin() {
     if (this.closed) return;
-    const reply = await request(this.socket, 'room:join', { roomCode: this.roomCode, language: this.language, translateTo: this.translateTo });
+    const reply = await request(this.socket, 'room:join', { roomCode: this.roomCode, language: this.language, translateTo: this.translateTo, voice: this.voice });
     if (this.closed) return;
     if (reply.ok !== true) {
       this.notice('The connection was lost and the call has ended.');
@@ -577,19 +585,48 @@ export class CallSession {
     this.changed();
   }
 
-  private translationQueue: Promise<void> = Promise.resolve();
+  /** Translated sentences waiting to be spoken, oldest first. */
+  private voiceQueue: ArrayBuffer[] = [];
+  private speaking = false;
+  /** A translated voice has arrived in this call: their own voice now stays in the background. */
+  private heardTranslation = false;
+
+  /**
+   * Their original voice, interpreter-style: normal until translated speech
+   * arrives, then quiet underneath it, and silent while a translation plays.
+   */
+  private applyOriginalVolume() {
+    const translating = this.heardTranslation && this.translationEnabled && this.voiceTranslation;
+    const next = this.speaking ? 0 : translating ? ORIGINAL_VOICE_UNDER_TRANSLATION : 1;
+    if (next !== this.remoteVolume) {
+      this.remoteVolume = next;
+      this.changed();
+    }
+  }
 
   /** Their sentence, spoken in our language, one after another. */
   private onTranslatedVoice(audio: ArrayBuffer | undefined) {
     if (this.closed || !audio || !this.translationEnabled || !this.speakerOn || !this.voiceTranslation) return;
-    this.translationQueue = this.translationQueue.then(() => this.play(audio)).catch(() => undefined);
+    this.heardTranslation = true;
+    this.voiceQueue.push(audio);
+    // Falling behind (they talk faster than the voice): skip the oldest waiting
+    // sentence; its caption is still on screen.
+    while (this.voiceQueue.length > MAX_WAITING_SENTENCES) this.voiceQueue.shift();
+    if (!this.speaking) void this.speakQueue();
+    else this.applyOriginalVolume();
+  }
+
+  private async speakQueue() {
+    this.speaking = true;
+    this.applyOriginalVolume();
+    while (!this.closed && this.voiceQueue.length > 0) await this.play(this.voiceQueue.shift()!);
+    this.speaking = false;
+    this.applyOriginalVolume();
   }
 
   private async play(audio: ArrayBuffer) {
     const url = URL.createObjectURL(new Blob([audio], { type: 'audio/mpeg' }));
     const voice = new Audio(url);
-    this.remoteVolume = 0.2;
-    this.changed();
     try {
       await voice.play();
       await new Promise<void>((resolve) => {
@@ -600,13 +637,13 @@ export class CallSession {
       console.warn('[call] translated voice did not play', e);
     } finally {
       URL.revokeObjectURL(url);
-      this.remoteVolume = 1;
-      this.changed();
     }
   }
 
   setTranslationEnabled(on: boolean) {
     this.translationEnabled = on;
+    if (!on) this.voiceQueue = [];
+    this.applyOriginalVolume();
     this.changed();
   }
 
